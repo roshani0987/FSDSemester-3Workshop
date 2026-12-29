@@ -1,6 +1,7 @@
 const express = require('express');
 const {
   getMeta,
+  getStats,
   getStudentById,
   getStudents,
   createStudent,
@@ -11,6 +12,7 @@ const {
 const router = express.Router();
 
 router.get('/meta', getMeta);
+router.get('/stats', getStats);
 router.get('/', getStudents);
 router.get('/:id', getStudentById);
 router.post('/', createStudent);

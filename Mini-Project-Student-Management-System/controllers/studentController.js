@@ -42,6 +42,33 @@ exports.getMeta = async (req, res) => {
   res.json({ storageMode: getStorageMode() });
 };
 
+exports.getStats = async (req, res) => {
+  try {
+    const students = getStorageMode() === 'mongodb'
+      ? await Student.find().lean()
+      : jsonStore.readAll();
+
+    const byCourse = {};
+    const byStatus = {};
+    const byYear = {};
+    for (const s of students) {
+      byCourse[s.course] = (byCourse[s.course] || 0) + 1;
+      byStatus[s.status] = (byStatus[s.status] || 0) + 1;
+      byYear[`Year ${s.year}`] = (byYear[`Year ${s.year}`] || 0) + 1;
+    }
+
+    return res.json({
+      storageMode: getStorageMode(),
+      total: students.length,
+      byCourse,
+      byStatus,
+      byYear,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
 exports.getStudentById = async (req, res) => {
   try {
     const { id } = req.params;
