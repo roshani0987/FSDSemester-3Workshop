@@ -350,3 +350,19 @@ function closeDetailModal() {
 
 el('detail-close').addEventListener('click', closeDetailModal);
 el('detail-close-btn').addEventListener('click', closeDetailModal);
+
+// Print report button
+el('print-btn').addEventListener('click', () => window.print());
+
+// Keyboard shortcuts: "/" focuses search, "Escape" closes open modals
+document.addEventListener('keydown', (e) => {
+  if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+    e.preventDefault();
+    el('search-input').focus();
+  }
+  if (e.key === 'Escape') {
+    closeModal();
+    closeDeleteModal();
+    closeDetailModal();
+  }
+});
