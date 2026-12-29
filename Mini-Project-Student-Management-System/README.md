@@ -45,3 +45,15 @@ docker compose up --build
 | DELETE | `/api/students/:id` | Delete a student record |
 | GET | `/api/students/meta` | Active storage mode |
 | GET | `/api/health` | Health check |
+
+## Additional Endpoints & Features
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/students/:id` | Fetch a single student profile |
+| GET | `/api/students/stats` | Analytics breakdown by course, status, and year |
+| POST | `/api/students/bulk` | Bulk import multiple student records |
+
+- **Query parameters on `GET /api/students`:** `search`, `course`, `year`, `status`, `sortBy`, `order`, `page`, `limit`
+- **Keyboard shortcuts:** `/` focuses search, `Esc` closes any open modal
+- **Testing & Deployment:** `requests.http`, `postman_collection.json`, `sample_import.csv`, `verify.test.js`, and `render.yaml`
+- **Run automated E2E tests:** `node verify.test.js`
