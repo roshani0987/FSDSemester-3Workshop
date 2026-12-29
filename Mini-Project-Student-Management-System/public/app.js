@@ -1,0 +1,264 @@
+const API = '/api/students';
+
+let currentStudents = [];
+let editingId = null;
+let pendingDeleteId = null;
+
+const el = (id) => document.getElementById(id);
+
+function showToast(msg, isError = false) {
+  const toast = el('toast');
+  toast.textContent = msg;
+  toast.classList.toggle('error', isError);
+  toast.classList.remove('hidden');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => toast.classList.add('hidden'), 2800);
+}
+
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function statusClass(status) {
+  return status === 'On Leave' ? 'badge-OnLeave' : `badge-${status}`;
+}
+
+async function loadStudents() {
+  const params = new URLSearchParams();
+  if (el('search-input').value.trim()) params.set('search', el('search-input').value.trim());
+  if (el('course-filter').value) params.set('course', el('course-filter').value);
+  if (el('year-filter').value) params.set('year', el('year-filter').value);
+  if (el('status-filter').value) params.set('status', el('status-filter').value);
+
+  try {
+    const res = await fetch(`${API}?${params.toString()}`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Failed to load records');
+
+    currentStudents = json.data || [];
+    updateStoragePill(json.storageMode);
+    updateStats(json.stats);
+    updateCourseDropdown(json.stats.courses || []);
+    renderTable();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+function updateStoragePill(mode) {
+  const pill = el('storage-pill');
+  pill.classList.remove('mongo', 'json');
+  if (mode === 'mongodb') {
+    pill.textContent = 'Storage: MongoDB';
+    pill.classList.add('mongo');
+  } else {
+    pill.textContent = 'Storage: Local JSON';
+    pill.classList.add('json');
+  }
+}
+
+function updateStats(stats) {
+  el('kpi-total').textContent = stats.total;
+  el('kpi-active').textContent = stats.activeCount;
+  el('kpi-courses').textContent = stats.coursesCount;
+  el('kpi-age').textContent = stats.avgAge;
+}
+
+function updateCourseDropdown(courses) {
+  const select = el('course-filter');
+  const selected = select.value;
+  select.innerHTML = '<option value="">All Courses</option>' +
+    courses.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+  if (courses.includes(selected)) select.value = selected;
+}
+
+function renderTable() {
+  const tbody = el('students-tbody');
+  const empty = el('empty-state');
+
+  if (!currentStudents.length) {
+    tbody.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+
+  empty.classList.add('hidden');
+  tbody.innerHTML = currentStudents
+    .map(
+      (s) => `
+      <tr>
+        <td><code>${escapeHtml(s.rollNo)}</code></td>
+        <td>
+          <div class="student-cell">
+            <strong>${escapeHtml(s.name)}</strong>
+            <small>${escapeHtml(s.email)}</small>
+          </div>
+        </td>
+        <td>${escapeHtml(s.course)}</td>
+        <td>Year ${escapeHtml(s.year)}</td>
+        <td>${escapeHtml(s.age)}</td>
+        <td><span class="badge ${statusClass(s.status)}">${escapeHtml(s.status)}</span></td>
+        <td>${new Date(s.enrollmentDate).toLocaleDateString()}</td>
+        <td class="actions">
+          <button class="btn btn-sm btn-secondary" data-edit="${escapeHtml(s._id)}">Edit</button>
+          <button class="btn btn-sm btn-danger" data-delete="${escapeHtml(s._id)}">Delete</button>
+        </td>
+      </tr>`
+    )
+    .join('');
+}
+
+function openModal(student = null) {
+  el('form-error').classList.add('hidden');
+  if (student) {
+    editingId = student._id;
+    el('modal-title').textContent = 'Edit Student';
+    el('save-btn').textContent = 'Update Student';
+    el('rollNo').value = student.rollNo;
+    el('name').value = student.name;
+    el('email').value = student.email;
+    el('course').value = student.course;
+    el('year').value = student.year;
+    el('age').value = student.age;
+    el('status').value = student.status;
+  } else {
+    editingId = null;
+    el('student-form').reset();
+    el('age').value = 20;
+    el('year').value = 2;
+    el('status').value = 'Active';
+    el('modal-title').textContent = 'Add Student';
+    el('save-btn').textContent = 'Save Student';
+  }
+  el('student-modal').classList.remove('hidden');
+}
+
+function closeModal() {
+  el('student-modal').classList.add('hidden');
+}
+
+function openDeleteModal(student) {
+  pendingDeleteId = student._id;
+  el('delete-message').textContent = `Are you sure you want to remove ${student.name} (${student.rollNo}) from the system?`;
+  el('delete-modal').classList.remove('hidden');
+}
+
+function closeDeleteModal() {
+  pendingDeleteId = null;
+  el('delete-modal').classList.add('hidden');
+}
+
+el('student-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const payload = {
+    rollNo: el('rollNo').value.trim(),
+    name: el('name').value.trim(),
+    email: el('email').value.trim(),
+    course: el('course').value.trim(),
+    year: Number(el('year').value),
+    age: Number(el('age').value),
+    status: el('status').value,
+  };
+
+  try {
+    const res = await fetch(editingId ? `${API}/${editingId}` : API, {
+      method: editingId ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      el('form-error').textContent = json.error || 'Could not save student.';
+      el('form-error').classList.remove('hidden');
+      return;
+    }
+    closeModal();
+    showToast(json.message);
+    await loadStudents();
+  } catch (err) {
+    el('form-error').textContent = err.message;
+    el('form-error').classList.remove('hidden');
+  }
+});
+
+el('students-tbody').addEventListener('click', (e) => {
+  const editId = e.target.getAttribute('data-edit');
+  const deleteId = e.target.getAttribute('data-delete');
+  if (editId) {
+    const student = currentStudents.find((s) => s._id === editId);
+    if (student) openModal(student);
+  }
+  if (deleteId) {
+    const student = currentStudents.find((s) => s._id === deleteId);
+    if (student) openDeleteModal(student);
+  }
+});
+
+el('confirm-delete-btn').addEventListener('click', async () => {
+  if (!pendingDeleteId) return;
+  try {
+    const res = await fetch(`${API}/${pendingDeleteId}`, { method: 'DELETE' });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Delete failed');
+    closeDeleteModal();
+    showToast(json.message);
+    await loadStudents();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
+el('export-csv-btn').addEventListener('click', () => {
+  if (!currentStudents.length) return showToast('No students to export.', true);
+  const headers = ['Roll No', 'Name', 'Email', 'Course', 'Year', 'Age', 'Status', 'Enrollment Date'];
+  const rows = currentStudents.map((s) => [
+    s.rollNo, s.name, s.email, s.course, s.year, s.age, s.status,
+    new Date(s.enrollmentDate).toISOString().split('T')[0],
+  ]);
+  const csv = [headers, ...rows]
+    .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
+    .join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'students_export.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast('CSV exported successfully.');
+});
+
+// Theme toggle
+el('theme-toggle').addEventListener('click', () => {
+  const html = document.documentElement;
+  const isDark = html.getAttribute('data-theme') === 'dark';
+  html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  el('theme-toggle').textContent = isDark ? '🌙 Dark' : '☀️ Light';
+});
+
+el('add-btn').addEventListener('click', () => openModal());
+el('modal-close').addEventListener('click', closeModal);
+el('cancel-modal-btn').addEventListener('click', closeModal);
+el('delete-close').addEventListener('click', closeDeleteModal);
+el('cancel-delete-btn').addEventListener('click', closeDeleteModal);
+
+let searchTimer;
+el('search-input').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(loadStudents, 200);
+});
+el('course-filter').addEventListener('change', loadStudents);
+el('year-filter').addEventListener('change', loadStudents);
+el('status-filter').addEventListener('change', loadStudents);
+el('clear-filters-btn').addEventListener('click', () => {
+  el('search-input').value = '';
+  el('course-filter').value = '';
+  el('year-filter').value = '';
+  el('status-filter').value = '';
+  loadStudents();
+});
+
+loadStudents();
