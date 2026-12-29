@@ -109,10 +109,19 @@ exports.getStudents = async (req, res) => {
     const courses = [...new Set(students.map((s) => s.course))].sort();
     const avgAge = total ? (students.reduce((sum, s) => sum + Number(s.age), 0) / total).toFixed(1) : '0.0';
 
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || filtered.length || 10));
+    const totalFiltered = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalFiltered / limit));
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * limit;
+    const paginated = filtered.slice(start, start + limit);
+
     return res.json({
       storageMode: getStorageMode(),
       stats: { total, activeCount, coursesCount: courses.length, avgAge, courses },
-      data: filtered,
+      pagination: { page: safePage, limit, totalItems: totalFiltered, totalPages },
+      data: paginated,
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
