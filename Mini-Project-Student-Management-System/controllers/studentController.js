@@ -42,6 +42,25 @@ exports.getMeta = async (req, res) => {
   res.json({ storageMode: getStorageMode() });
 };
 
+exports.getStudentById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (getStorageMode() === 'mongodb') {
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(400).json({ error: 'Invalid student ID format.' });
+      }
+      const student = await Student.findById(id).lean();
+      if (!student) return res.status(404).json({ error: 'Student not found.' });
+      return res.json({ data: student });
+    }
+    const student = jsonStore.readAll().find((s) => s._id === id);
+    if (!student) return res.status(404).json({ error: 'Student not found.' });
+    return res.json({ data: student });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
 exports.getStudents = async (req, res) => {
   try {
     const { search = '', course = '', year = '', status = '' } = req.query;
