@@ -120,6 +120,7 @@ function renderTable() {
         <td><span class="badge ${statusClass(s.status)}">${escapeHtml(s.status)}</span></td>
         <td>${new Date(s.enrollmentDate).toLocaleDateString()}</td>
         <td class="actions">
+          <button class="btn btn-sm btn-ghost" data-view="${escapeHtml(s._id)}">View</button>
           <button class="btn btn-sm btn-secondary" data-edit="${escapeHtml(s._id)}">Edit</button>
           <button class="btn btn-sm btn-danger" data-delete="${escapeHtml(s._id)}">Delete</button>
         </td>
@@ -202,8 +203,13 @@ el('student-form').addEventListener('submit', async (e) => {
 });
 
 el('students-tbody').addEventListener('click', (e) => {
+  const viewId = e.target.getAttribute('data-view');
   const editId = e.target.getAttribute('data-edit');
   const deleteId = e.target.getAttribute('data-delete');
+  if (viewId) {
+    const student = currentStudents.find((s) => s._id === viewId);
+    if (student) openDetailModal(student);
+  }
   if (editId) {
     const student = currentStudents.find((s) => s._id === editId);
     if (student) openModal(student);
@@ -288,3 +294,59 @@ el('clear-filters-btn').addEventListener('click', () => {
 });
 
 loadStudents();
+
+function renderBarGroup(containerId, counts, total) {
+  const target = el(containerId);
+  if (!target) return;
+  const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  if (!entries.length) {
+    target.innerHTML = '<small style="color:var(--muted)">No data yet</small>';
+    return;
+  }
+  target.innerHTML = entries
+    .map(([label, count]) => {
+      const pct = total ? Math.round((count / total) * 100) : 0;
+      return `
+        <div class="bar-row">
+          <div class="bar-meta"><span>${escapeHtml(label)}</span><span>${count} (${pct}%)</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+        </div>`;
+    })
+    .join('');
+}
+
+async function loadAnalytics() {
+  try {
+    const res = await fetch(`${API}/stats`);
+    if (!res.ok) return;
+    const json = await res.json();
+    renderBarGroup('course-bars', json.byCourse || {}, json.total || 0);
+    renderBarGroup('status-bars', json.byStatus || {}, json.total || 0);
+  } catch {
+    // Non-critical widget
+  }
+}
+
+function openDetailModal(s) {
+  const fields = [
+    ['Roll Number', s.rollNo],
+    ['Full Name', s.name],
+    ['Email', s.email],
+    ['Course', s.course],
+    ['Year', `Year ${s.year}`],
+    ['Age', s.age],
+    ['Status', s.status],
+    ['Enrolled On', new Date(s.enrollmentDate).toLocaleDateString()],
+  ];
+  el('detail-body').innerHTML = fields
+    .map(([k, v]) => `<div class="detail-item"><small>${escapeHtml(k)}</small><strong>${escapeHtml(v)}</strong></div>`)
+    .join('');
+  el('detail-modal').classList.remove('hidden');
+}
+
+function closeDetailModal() {
+  el('detail-modal').classList.add('hidden');
+}
+
+el('detail-close').addEventListener('click', closeDetailModal);
+el('detail-close-btn').addEventListener('click', closeDetailModal);
