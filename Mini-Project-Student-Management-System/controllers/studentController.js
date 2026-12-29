@@ -155,6 +155,61 @@ exports.getStudents = async (req, res) => {
   }
 };
 
+exports.bulkImportStudents = async (req, res) => {
+  try {
+    const list = Array.isArray(req.body.students) ? req.body.students : [];
+    if (!list.length) {
+      return res.status(400).json({ error: 'Provide a non-empty "students" array.' });
+    }
+
+    const inserted = [];
+    const skipped = [];
+    for (const item of list) {
+      const errors = validatePayload(item, false);
+      if (errors.length) {
+        skipped.push({ rollNo: item.rollNo || 'N/A', reason: errors.join(' ') });
+        continue;
+      }
+      const payload = {
+        rollNo: String(item.rollNo).trim().toUpperCase(),
+        name: String(item.name).trim(),
+        email: String(item.email).trim().toLowerCase(),
+        age: Number(item.age),
+        course: String(item.course).trim(),
+        year: Number(item.year),
+        status: item.status || 'Active',
+        enrollmentDate: new Date().toISOString(),
+      };
+
+      if (getStorageMode() === 'mongodb') {
+        try {
+          inserted.push(await Student.create(payload));
+        } catch (err) {
+          skipped.push({ rollNo: payload.rollNo, reason: err.message });
+        }
+      } else {
+        const current = jsonStore.readAll();
+        if (current.some((s) => s.email === payload.email || s.rollNo === payload.rollNo)) {
+          skipped.push({ rollNo: payload.rollNo, reason: 'Duplicate email or roll number.' });
+          continue;
+        }
+        const row = { _id: jsonStore.createId(), ...payload };
+        current.unshift(row);
+        jsonStore.writeAll(current);
+        inserted.push(row);
+      }
+    }
+
+    return res.status(201).json({
+      message: `Imported ${inserted.length} student(s), skipped ${skipped.length}.`,
+      insertedCount: inserted.length,
+      skipped,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
 exports.createStudent = async (req, res) => {
   try {
     const errors = validatePayload(req.body, false);

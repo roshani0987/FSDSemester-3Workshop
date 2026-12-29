@@ -4,6 +4,7 @@ const {
   getStats,
   getStudentById,
   getStudents,
+  bulkImportStudents,
   createStudent,
   updateStudent,
   deleteStudent,
@@ -13,6 +14,7 @@ const router = express.Router();
 
 router.get('/meta', getMeta);
 router.get('/stats', getStats);
+router.post('/bulk', bulkImportStudents);
 router.get('/', getStudents);
 router.get('/:id', getStudentById);
 router.post('/', createStudent);
