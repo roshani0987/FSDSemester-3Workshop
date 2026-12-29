@@ -1,0 +1,201 @@
+const mongoose = require('mongoose');
+const Student = require('../models/Student');
+const { getStorageMode } = require('../config/db');
+const jsonStore = require('../config/jsonStore');
+
+function validatePayload(body, isUpdate = false) {
+  const errors = [];
+  if (!isUpdate || body.rollNo !== undefined) {
+    if (!body.rollNo || !String(body.rollNo).trim()) errors.push('Roll number is required.');
+  }
+  if (!isUpdate || body.name !== undefined) {
+    if (!body.name || !String(body.name).trim()) errors.push('Name is required.');
+  }
+  if (!isUpdate || body.email !== undefined) {
+    const email = String(body.email || '').trim();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errors.push('A valid email address is required.');
+    }
+  }
+  if (!isUpdate || body.age !== undefined) {
+    const age = Number(body.age);
+    if (Number.isNaN(age) || age < 16 || age > 100) {
+      errors.push('Age must be between 16 and 100.');
+    }
+  }
+  if (!isUpdate || body.course !== undefined) {
+    if (!body.course || !String(body.course).trim()) errors.push('Course is required.');
+  }
+  if (!isUpdate || body.year !== undefined) {
+    const year = Number(body.year);
+    if (Number.isNaN(year) || year < 1 || year > 4) {
+      errors.push('Year must be between 1 and 4.');
+    }
+  }
+  if (body.status !== undefined && !['Active', 'Graduated', 'On Leave'].includes(body.status)) {
+    errors.push('Status must be Active, Graduated, or On Leave.');
+  }
+  return errors;
+}
+
+exports.getMeta = async (req, res) => {
+  res.json({ storageMode: getStorageMode() });
+};
+
+exports.getStudents = async (req, res) => {
+  try {
+    const { search = '', course = '', year = '', status = '' } = req.query;
+    const q = search.trim().toLowerCase();
+
+    let students;
+    if (getStorageMode() === 'mongodb') {
+      students = await Student.find().sort({ enrollmentDate: -1 }).lean();
+    } else {
+      students = jsonStore
+        .readAll()
+        .sort((a, b) => new Date(b.enrollmentDate) - new Date(a.enrollmentDate));
+    }
+
+    const filtered = students.filter((s) => {
+      const matchesSearch =
+        !q ||
+        s.name.toLowerCase().includes(q) ||
+        s.email.toLowerCase().includes(q) ||
+        s.rollNo.toLowerCase().includes(q) ||
+        s.course.toLowerCase().includes(q);
+      const matchesCourse = !course || s.course === course;
+      const matchesYear = !year || Number(s.year) === Number(year);
+      const matchesStatus = !status || s.status === status;
+      return matchesSearch && matchesCourse && matchesYear && matchesStatus;
+    });
+
+    const total = students.length;
+    const activeCount = students.filter((s) => s.status === 'Active').length;
+    const courses = [...new Set(students.map((s) => s.course))].sort();
+    const avgAge = total ? (students.reduce((sum, s) => sum + Number(s.age), 0) / total).toFixed(1) : '0.0';
+
+    return res.json({
+      storageMode: getStorageMode(),
+      stats: { total, activeCount, coursesCount: courses.length, avgAge, courses },
+      data: filtered,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+exports.createStudent = async (req, res) => {
+  try {
+    const errors = validatePayload(req.body, false);
+    if (errors.length) return res.status(400).json({ error: errors.join(' ') });
+
+    const payload = {
+      rollNo: String(req.body.rollNo).trim().toUpperCase(),
+      name: String(req.body.name).trim(),
+      email: String(req.body.email).trim().toLowerCase(),
+      age: Number(req.body.age),
+      course: String(req.body.course).trim(),
+      year: Number(req.body.year),
+      status: req.body.status || 'Active',
+      enrollmentDate: req.body.enrollmentDate ? new Date(req.body.enrollmentDate).toISOString() : new Date().toISOString(),
+    };
+
+    if (getStorageMode() === 'mongodb') {
+      const created = await Student.create(payload);
+      return res.status(201).json({ message: 'Student added successfully.', data: created });
+    }
+
+    const students = jsonStore.readAll();
+    if (students.some((s) => s.email.toLowerCase() === payload.email)) {
+      return res.status(400).json({ error: 'A student with this email already exists.' });
+    }
+    if (students.some((s) => s.rollNo.toUpperCase() === payload.rollNo)) {
+      return res.status(400).json({ error: 'A student with this roll number already exists.' });
+    }
+
+    const newStudent = { _id: jsonStore.createId(), ...payload };
+    students.unshift(newStudent);
+    jsonStore.writeAll(students);
+    return res.status(201).json({ message: 'Student added successfully.', data: newStudent });
+  } catch (err) {
+    if (err.code === 11000) {
+      return res.status(400).json({ error: 'Duplicate email or roll number already exists.' });
+    }
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+exports.updateStudent = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const errors = validatePayload(req.body, true);
+    if (errors.length) return res.status(400).json({ error: errors.join(' ') });
+
+    const updates = {};
+    if (req.body.rollNo !== undefined) updates.rollNo = String(req.body.rollNo).trim().toUpperCase();
+    if (req.body.name !== undefined) updates.name = String(req.body.name).trim();
+    if (req.body.email !== undefined) updates.email = String(req.body.email).trim().toLowerCase();
+    if (req.body.age !== undefined) updates.age = Number(req.body.age);
+    if (req.body.course !== undefined) updates.course = String(req.body.course).trim();
+    if (req.body.year !== undefined) updates.year = Number(req.body.year);
+    if (req.body.status !== undefined) updates.status = req.body.status;
+
+    if (getStorageMode() === 'mongodb') {
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(400).json({ error: 'Invalid student ID format.' });
+      }
+      const updated = await Student.findByIdAndUpdate(
+        id,
+        { $set: updates },
+        { new: true, runValidators: true }
+      );
+      if (!updated) return res.status(404).json({ error: 'Student not found.' });
+      return res.json({ message: 'Student updated successfully.', data: updated });
+    }
+
+    const students = jsonStore.readAll();
+    const index = students.findIndex((s) => s._id === id);
+    if (index === -1) return res.status(404).json({ error: 'Student not found.' });
+
+    if (updates.email && students.some((s) => s._id !== id && s.email.toLowerCase() === updates.email)) {
+      return res.status(400).json({ error: 'A student with this email already exists.' });
+    }
+    if (updates.rollNo && students.some((s) => s._id !== id && s.rollNo.toUpperCase() === updates.rollNo)) {
+      return res.status(400).json({ error: 'A student with this roll number already exists.' });
+    }
+
+    students[index] = { ...students[index], ...updates };
+    jsonStore.writeAll(students);
+    return res.json({ message: 'Student updated successfully.', data: students[index] });
+  } catch (err) {
+    if (err.code === 11000) {
+      return res.status(400).json({ error: 'Duplicate email or roll number already exists.' });
+    }
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+exports.deleteStudent = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (getStorageMode() === 'mongodb') {
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(400).json({ error: 'Invalid student ID format.' });
+      }
+      const deleted = await Student.findByIdAndDelete(id);
+      if (!deleted) return res.status(404).json({ error: 'Student not found.' });
+      return res.json({ message: 'Student deleted successfully.', data: deleted });
+    }
+
+    const students = jsonStore.readAll();
+    const index = students.findIndex((s) => s._id === id);
+    if (index === -1) return res.status(404).json({ error: 'Student not found.' });
+
+    const [deleted] = students.splice(index, 1);
+    jsonStore.writeAll(students);
+    return res.json({ message: 'Student deleted successfully.', data: deleted });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
