@@ -63,7 +63,14 @@ exports.getStudentById = async (req, res) => {
 
 exports.getStudents = async (req, res) => {
   try {
-    const { search = '', course = '', year = '', status = '' } = req.query;
+    const {
+      search = '',
+      course = '',
+      year = '',
+      status = '',
+      sortBy = 'enrollmentDate',
+      order = 'desc',
+    } = req.query;
     const q = search.trim().toLowerCase();
 
     let students;
@@ -86,6 +93,15 @@ exports.getStudents = async (req, res) => {
       const matchesYear = !year || Number(s.year) === Number(year);
       const matchesStatus = !status || s.status === status;
       return matchesSearch && matchesCourse && matchesYear && matchesStatus;
+    });
+
+    const allowedSortFields = new Set(['rollNo', 'name', 'course', 'year', 'age', 'status', 'enrollmentDate']);
+    const field = allowedSortFields.has(sortBy) ? sortBy : 'enrollmentDate';
+    const dir = order === 'asc' ? 1 : -1;
+    filtered.sort((a, b) => {
+      if (field === 'enrollmentDate') return (new Date(a[field]) - new Date(b[field])) * dir;
+      if (field === 'age' || field === 'year') return (Number(a[field]) - Number(b[field])) * dir;
+      return String(a[field] || '').localeCompare(String(b[field] || '')) * dir;
     });
 
     const total = students.length;
