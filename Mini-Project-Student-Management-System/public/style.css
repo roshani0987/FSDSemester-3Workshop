@@ -210,3 +210,16 @@ label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.82rem;
   .form-grid { grid-template-columns: 1fr; }
   .span-2 { grid-column: span 1; }
 }
+
+.analytics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+.analytics-card h3 { font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 0.9rem; }
+.bar-list { display: grid; gap: 0.65rem; }
+.bar-row { display: grid; gap: 0.25rem; }
+.bar-meta { display: flex; justify-content: space-between; font-size: 0.84rem; font-weight: 600; }
+.bar-track { height: 8px; border-radius: 999px; background: var(--surface-alt); overflow: hidden; border: 1px solid var(--border); }
+.bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--primary), #06b6d4); transition: width 0.3s ease; }
+
+.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+.detail-item { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 10px; padding: 0.65rem 0.8rem; }
+.detail-item small { display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 0.2rem; }
+.detail-item strong { font-size: 0.9rem; word-break: break-word; }
