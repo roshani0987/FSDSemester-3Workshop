@@ -19,6 +19,7 @@
       <div class="top-actions">
         <span id="storage-pill" class="pill">Storage: Loading...</span>
         <button id="theme-toggle" class="btn btn-ghost" title="Toggle Dark/Light Theme">🌙 Dark</button>
+        <button id="print-btn" class="btn btn-secondary" title="Print Report">Print</button>
         <button id="export-csv-btn" class="btn btn-secondary">Export CSV</button>
         <button id="add-btn" class="btn btn-primary">+ Add Student</button>
       </div>
@@ -44,9 +45,20 @@
         </article>
       </section>
 
+      <section class="analytics-grid">
+        <article class="panel analytics-card">
+          <h3>Students by Course</h3>
+          <div id="course-bars" class="bar-list"></div>
+        </article>
+        <article class="panel analytics-card">
+          <h3>Students by Status</h3>
+          <div id="status-bars" class="bar-list"></div>
+        </article>
+      </section>
+
       <section class="panel">
         <div class="toolbar">
-          <input type="search" id="search-input" placeholder="Search by name, roll no, email, or course..." />
+          <input type="search" id="search-input" placeholder="Search by name, roll no, email, or course... (press /)" />
           <div class="filter-group">
             <select id="course-filter">
               <option value="">All Courses</option>
@@ -63,6 +75,14 @@
               <option value="Active">Active</option>
               <option value="On Leave">On Leave</option>
               <option value="Graduated">Graduated</option>
+            </select>
+            <select id="sort-select" title="Sort order">
+              <option value="enrollmentDate:desc">Newest First</option>
+              <option value="name:asc">Name (A–Z)</option>
+              <option value="name:desc">Name (Z–A)</option>
+              <option value="age:asc">Age (Low–High)</option>
+              <option value="age:desc">Age (High–Low)</option>
+              <option value="year:asc">Year (1–4)</option>
             </select>
             <button id="clear-filters-btn" class="btn btn-ghost">Reset</button>
           </div>
@@ -86,6 +106,14 @@
           </table>
           <div id="empty-state" class="empty hidden">
             <p>No student records found matching your filters.</p>
+          </div>
+        </div>
+
+        <div id="pagination-bar" class="pagination-bar">
+          <span id="page-info" class="page-info">Showing 0 records</span>
+          <div class="page-controls">
+            <button id="prev-page-btn" class="btn btn-sm btn-secondary">← Prev</button>
+            <button id="next-page-btn" class="btn btn-sm btn-secondary">Next →</button>
           </div>
         </div>
       </section>
