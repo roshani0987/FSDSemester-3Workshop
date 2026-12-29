@@ -1,8 +1,11 @@
 const API = '/api/students';
+const PAGE_SIZE = 8;
 
 let currentStudents = [];
 let editingId = null;
 let pendingDeleteId = null;
+let currentPage = 1;
+let totalPages = 1;
 
 const el = (id) => document.getElementById(id);
 
@@ -33,6 +36,11 @@ async function loadStudents() {
   if (el('course-filter').value) params.set('course', el('course-filter').value);
   if (el('year-filter').value) params.set('year', el('year-filter').value);
   if (el('status-filter').value) params.set('status', el('status-filter').value);
+  const [sortBy, order] = (el('sort-select')?.value || 'enrollmentDate:desc').split(':');
+  params.set('sortBy', sortBy);
+  params.set('order', order);
+  params.set('page', String(currentPage));
+  params.set('limit', String(PAGE_SIZE));
 
   try {
     const res = await fetch(`${API}?${params.toString()}`);
@@ -40,10 +48,18 @@ async function loadStudents() {
     if (!res.ok) throw new Error(json.error || 'Failed to load records');
 
     currentStudents = json.data || [];
+    if (json.pagination) {
+      currentPage = json.pagination.page;
+      totalPages = json.pagination.totalPages;
+      el('page-info').textContent = `Page ${currentPage} of ${totalPages} (${json.pagination.totalItems} records)`;
+      el('prev-page-btn').disabled = currentPage <= 1;
+      el('next-page-btn').disabled = currentPage >= totalPages;
+    }
     updateStoragePill(json.storageMode);
     updateStats(json.stats);
     updateCourseDropdown(json.stats.courses || []);
     renderTable();
+    if (typeof loadAnalytics === 'function') loadAnalytics();
   } catch (err) {
     showToast(err.message, true);
   }
@@ -247,17 +263,27 @@ el('cancel-delete-btn').addEventListener('click', closeDeleteModal);
 
 let searchTimer;
 el('search-input').addEventListener('input', () => {
+  currentPage = 1;
   clearTimeout(searchTimer);
   searchTimer = setTimeout(loadStudents, 200);
 });
-el('course-filter').addEventListener('change', loadStudents);
-el('year-filter').addEventListener('change', loadStudents);
-el('status-filter').addEventListener('change', loadStudents);
+el('course-filter').addEventListener('change', () => { currentPage = 1; loadStudents(); });
+el('year-filter').addEventListener('change', () => { currentPage = 1; loadStudents(); });
+el('status-filter').addEventListener('change', () => { currentPage = 1; loadStudents(); });
+el('sort-select').addEventListener('change', () => { currentPage = 1; loadStudents(); });
+el('prev-page-btn').addEventListener('click', () => {
+  if (currentPage > 1) { currentPage -= 1; loadStudents(); }
+});
+el('next-page-btn').addEventListener('click', () => {
+  if (currentPage < totalPages) { currentPage += 1; loadStudents(); }
+});
 el('clear-filters-btn').addEventListener('click', () => {
+  currentPage = 1;
   el('search-input').value = '';
   el('course-filter').value = '';
   el('year-filter').value = '';
   el('status-filter').value = '';
+  el('sort-select').value = 'enrollmentDate:desc';
   loadStudents();
 });
 
