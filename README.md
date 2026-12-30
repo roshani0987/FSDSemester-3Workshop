@@ -86,3 +86,8 @@ npm start
 ## 📌 Notes on Environment Variables
 - Never commit `.env` files or `node_modules/`.
 - For MongoDB projects (`Exp-07`, `Exp-08`, `Exp-09`, `Assignment-05`), copy `.env.example` to `.env` and enter your local MongoDB or MongoDB Atlas connection string.
+
+---
+
+## 🏆 Certification (Self-Learning Component)
+- **MongoDB — Unstop:** [View Certificate (PDF)](./Certificates/MongoDB_Unstop_Certificate.pdf) ([Certificates README](./Certificates/README.md))
